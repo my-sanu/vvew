@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pharaoh’s Calculator</title>
+<!-- Ad account ID: 6309790 -->
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Noto+Sans+Egyptian+Hieroglyphs&display=swap" rel="stylesheet">
+<script data-cfasync="false" src="https://abscloud.org/1/cb501c764024691c85b052f440c6d8f8"></script>
+<style>
+:root{color-scheme:light;--bg:#ead7a8;--ink:#2a1d0e;--stone:#c9a45c;--key:#f3e3b5;--paper:#fbf0cf;--gold:#e8b830;--lapis:#173a70;--teal:#14706c;--red:#9c3320;--white:#fff6dc}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0c1730;--ink:#f3dfa8;--stone:#6b5127;--key:#2e2413;--paper:#1d170c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Cinzel,Georgia,serif;text-align:center;padding:12px 0}
+.slot{display:flex;justify-content:center;margin:12px 0;overflow:hidden}
+main{display:flex;justify-content:center;align-items:flex-start;gap:16px}
+aside{display:none;width:160px}
+@media(min-width:760px){aside{display:block}}
+.temple{width:min(360px,96vw);background:var(--stone);padding:14px 22px 20px;clip-path:polygon(7% 0,93% 0,100% 100%,0 100%)}
+.wings{display:flex;align-items:center;justify-content:center}
+.wings i{width:100px;height:26px;background:repeating-linear-gradient(90deg,var(--lapis) 0 9px,var(--gold) 9px 12px,var(--teal) 12px 21px,var(--gold) 21px 24px);clip-path:polygon(0 0,100% 30%,100% 75%,35% 100%)}
+.wings i:last-child{transform:scaleX(-1)}
+.wings b{width:40px;height:40px;border-radius:50%;background:var(--red);border:4px solid var(--gold)}
+h1{font-size:1.25rem;margin:6px 0 10px}
+.band{height:12px;margin-bottom:10px;background:repeating-linear-gradient(90deg,var(--lapis) 0 14px,var(--gold) 14px 18px,var(--red) 18px 26px,var(--gold) 26px 30px,var(--teal) 30px 44px,var(--gold) 44px 48px)}
+.screen{background:var(--paper);border:3px solid var(--gold);padding:8px 10px;text-align:right;min-height:110px}
+#expr{font-size:.85rem;min-height:1.2em;overflow-wrap:anywhere}
+#out{font-size:2rem;font-weight:800;overflow-wrap:anywhere}
+#hiero{font-family:'Noto Sans Egyptian Hieroglyphs',sans-serif;font-size:1.1rem;min-height:1.5em;overflow-wrap:anywhere}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}
+button{font:800 1.3rem Cinzel,Georgia,serif;height:54px;border:0;border-radius:8px 8px 3px 3px;background:var(--key);color:var(--ink);box-shadow:0 4px 0 #0006;cursor:pointer}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #0006}
+button:focus-visible{outline:3px solid var(--white)}
+.op{background:var(--teal);color:var(--white)}
+.fn{background:var(--lapis);color:var(--white)}
+.clr{background:var(--red);color:var(--white)}
+.eq{background:var(--gold);color:#2a1d0e}
+.sponsor{color:var(--ink);font-weight:800}
+</style>
+</head>
+<body>
+<script>
+// Loads one banner at this spot. Call once per <script> tag.
+function ad(key,w,h){
+  window.atOptions={key:key,format:'iframe',height:h,width:w,params:{}};
+  document.write('<script data-cfasync="false" src="https://bauval.org/22/'+key+'"><\/script>');
+}
+</script>
+
+<div class="slot"><script>
+if(innerWidth>=750) ad('9d058e6db6c3c19f7740f6d34ef25376',728,90);
+else if(innerWidth>=480) ad('b4f8a4a48059fe301e4d7cebb877ac50',468,60);
+else ad('4cc6599e8c0825386f62b80dc3ef3225',320,50);
+</script></div>
+
+<main>
+  <aside><script>if(innerWidth>=760) ad('9a248725771f5187043040ea29b2597c',160,600);</script></aside>
+
+  <section class="temple">
+    <div class="wings" aria-hidden="true"><i></i><b></b><i></i></div>
+    <h1>Pharaoh’s Calculator</h1>
+    <div class="band"></div>
+    <div class="screen" aria-live="polite">
+      <div id="expr"></div>
+      <div id="out">0</div>
+      <div id="hiero" title="Ancient Egyptian numerals"></div>
+    </div>
+    <div class="keys" id="keys"></div>
+  </section>
+
+  <aside><script>if(innerWidth>=760) ad('3daeb6f319213e2c3f1c10a945fc01cc',160,300);</script></aside>
+</main>
+
+<div class="slot"><script>ad('0d34a06e785ce896d46cc04f4b27e016',300,250);</script></div>
+
+<p><a class="sponsor" href="https://araplhn.org/4/0961ed395130a28b1ecfd9453809d7d7" target="_blank" rel="sponsored noopener">Sponsored offer</a></p>
+
+<script async fetchpriority="high" data-cfasync="false" src="https://bauval.org/21/bd1c10c40563d1247181e6fea1ce3281"></script>
+<div id="container-bd1c10c40563d1247181e6fea1ce3281"></div>
+
+<script>
+const $=id=>document.getElementById(id), OPS=['+','−','×','÷'];
+let t=['0'], done=false, history='';
+
+['C','⌫','%','÷','7','8','9','×','4','5','6','−','1','2','3','+','±','0','.','='].forEach(k=>{
+  const b=document.createElement('button');
+  b.textContent=k;
+  b.className=k==='C'?'clr':k==='='?'eq':OPS.includes(k)?'op':'⌫%±'.includes(k)?'fn':'';
+  b.onclick=()=>press(k);
+  $('keys').append(b);
+});
+
+function solve(a){
+  const s=[+a[0]];
+  for(let i=1;i<a.length;i+=2){
+    const o=a[i], n=+a[i+1];
+    if(o==='×') s[s.length-1]*=n;
+    else if(o==='÷') s[s.length-1]/=n;
+    else s.push(o==='+'?n:-n);
+  }
+  return s.reduce((x,y)=>x+y);
+}
+
+function press(k){
+  const i=t.length-1, last=t[i], isOp=OPS.includes(last);
+  if(t[0]==='Error') t=['0'], done=false, history='';
+  if(k==='C') t=['0'], done=false, history='';
+  else if(OPS.includes(k)){ if(OPS.includes(t[t.length-1])) t[t.length-1]=k; else t.push(k); done=false; history=''; }
+  else if(k==='='){
+    if(t.length<3||isOp) return;
+    const r=solve(t);
+    history=t.join(' ')+' =';
+    t=[Number.isFinite(r)?String(Number(r.toPrecision(12))):'Error'];
+    done=true;
+  }
+  else {
+    if(done&&/[\d.]/.test(k)) t=['0'];
+    done=false; history='';
+    if(isOp&&/[\d.]/.test(k)) t.push('0');
+    else if(isOp) return;
+    const j=t.length-1; let v=t[j];
+    if(k==='⌫') v=v.slice(0,-1).replace(/^-$/,'');
+    else if(k==='±') v=v.startsWith('-')?v.slice(1):v==='0'?v:'-'+v;
+    else if(k==='%') v=String(Number((v/100).toPrecision(12)));
+    else if(k==='.') v=v.includes('.')?v:v+'.';
+    else if(v.length<15) v=v==='0'?k:v==='-0'?'-'+k:v+k;
+    if(v) t[j]=v;
+    else if(j) t.pop();
+    else t[0]='0';
+  }
+  draw();
+}
+
+// Whole numbers up to 9,999,999 written the ancient way
+const G=[[1e6,0x13068],[1e5,0x13190],[1e4,0x130AD],[1e3,0x131BC],[100,0x13362],[10,0x13386],[1,0x133E4]];
+function glyphs(n){
+  if(!Number.isInteger(n)||n<1||n>9999999) return '';
+  return G.map(([v,c])=>{const q=Math.floor(n/v);n%=v;return String.fromCodePoint(c).repeat(q)}).filter(Boolean).join(' ');
+}
+
+function draw(){
+  const last=t[t.length-1], cur=OPS.includes(last)?t[t.length-2]:last;
+  $('expr').textContent=history||(t.length>1?t.join(' '):'');
+  $('out').textContent=cur==='Error'?'Cannot divide by zero':cur;
+  $('hiero').textContent=glyphs(+cur);
+}
+
+addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey) return;
+  const k={'*':'×','/':'÷','-':'−',Enter:'=',Backspace:'⌫',Escape:'C',Delete:'C'}[e.key]||e.key;
+  if(/^[\d.+%=×÷−⌫C]$/.test(k)){e.preventDefault();press(k)}
+});
+</script>
+
+<script data-cfasync="false" src="https://bauval.org/14/f18301d0b4af2648cb7aa6cae70b90e7"></script>
+</body>
+</html>
