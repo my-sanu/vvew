@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colorful ASCII Video</title>
+<style>
+  :root { color-scheme: light; --bg: #ffffff; --text: #000000; }
+  @media (prefers-color-scheme: dark) {
+    :root { color-scheme: dark; --bg: #000000; --text: #ffffff; }
+  }
+  body {
+    margin: 0;
+    padding: 16px 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, sans-serif;
+  }
+  canvas { max-width: 100%; height: auto; background: #000; }
+  
+</style>
+</head>
+<body>
+<label>upload file: <input type="file" id="file" accept="video/*"></label>
+<div id="message" role="status"></div>
+<canvas id="output" width="0" height="0"></canvas>
+
+<script>
+const VIDEO_PATH = "eye.mp4";
+const COLS = 110;
+const ASCII_CHARS = " .:-=+*#%@";
+const FONT = 'bold 9px "Courier New", Courier, monospace';
+const CELL_H = 10;
+const SCALE = 2; 
+
+const fileInput = document.getElementById("file");
+const message = document.getElementById("message");
+const canvas = document.getElementById("output");
+const ctx = canvas.getContext("2d");
+
+const small = document.createElement("canvas");
+const smallCtx = small.getContext("2d", { willReadFrequently: true });
+
+const video = document.createElement("video");
+video.muted = true;        
+video.playsInline = true;
+
+ctx.font = FONT;
+const CELL_W = ctx.measureText("A").width;
+
+let rows = 0;
+let frameId = null;
+
+video.addEventListener("loadedmetadata", () => {
+  rows = Math.max(1, Math.floor(
+    COLS * video.videoHeight / video.videoWidth * CELL_W / CELL_H
+  ));
+  small.width = COLS;
+  small.height = rows;
+  canvas.width = Math.round(COLS * CELL_W * SCALE);
+  canvas.height = rows * CELL_H * SCALE;
+
+  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  ctx.font = FONT;
+  ctx.textBaseline = "top";
+  smallCtx.imageSmoothingQuality = "high";
+});
+
+function drawFrame() {
+  smallCtx.drawImage(video, 0, 0, COLS, rows);
+  const pixels = smallCtx.getImageData(0, 0, COLS, rows).data;
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const maxIndex = ASCII_CHARS.length - 1;
+
+  for (let y = 0; y < rows; y++) {
+    for (let x = 0; x < COLS; x++) {
+      const i = (y * COLS + x) * 4;
+      const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
+
+      
+      const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+      const char = ASCII_CHARS[Math.floor(gray / 255 * maxIndex)];
+
+      if (char !== " ") {
+        ctx.fillStyle = `rgb(${r},${g},${b})`;
+        ctx.fillText(char, x * CELL_W, y * CELL_H);
+      }
+    }
+  }
+}
+
+function loop() {
+  if (video.readyState >= 2) drawFrame();
+  if (!video.paused && !video.ended) frameId = requestAnimationFrame(loop);
+}
+
+video.addEventListener("playing", () => {
+  cancelAnimationFrame(frameId);
+  loop();
+});
+
+video.addEventListener("error", () => {
+  message.textContent = "Cannot open video. Choose another file above.";
+});
+
+function play(src) {
+  cancelAnimationFrame(frameId);
+  message.textContent = "";
+  video.src = src;
+  video.play().catch(() => {});
+}
+
+fileInput.addEventListener("change", () => {
+  const file = fileInput.files[0];
+  if (file) play(URL.createObjectURL(file));
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    video.pause();
+    cancelAnimationFrame(frameId);
+    message.textContent = "Stopped.";
+  }
+});
+
+if (location.protocol.startsWith("http")) play(VIDEO_PATH);
+</script>
+</body>
+</html>
