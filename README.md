@@ -52,7 +52,7 @@ Creators of SANU WORLD.
 
 📞 Contact
 
-- WhatsApp: "Contact Sanu" (https://wa.me/919647085255)
+- WhatsApp: "Contact Sanu" (https://wa.me/919647082552)
 - Instagram: "Follow on Instagram" (https://www.instagram.com/index.username/)
 
 🌐 Deployment
