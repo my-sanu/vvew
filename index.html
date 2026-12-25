@@ -21,12 +21,13 @@
     font-family: system-ui, sans-serif;
   }
   canvas { max-width: 100%; height: auto; background: #000; }
-  
+  #download { color: inherit; font-weight: bold; padding: 8px; }
 </style>
 </head>
 <body>
 <label>upload file: <input type="file" id="file" accept="video/*"></label>
 <div id="message" role="status"></div>
+<a id="download" hidden>Download ASCII video</a>
 <canvas id="output" width="0" height="0"></canvas>
 
 <script>
@@ -36,9 +37,16 @@ const ASCII_CHARS = " .:-=+*#%@";
 const FONT = 'bold 9px "Courier New", Courier, monospace';
 const CELL_H = 10;
 const SCALE = 2; 
+const RECORD_TYPES = [
+  "video/mp4;codecs=avc1.640033",
+  "video/mp4",
+  "video/webm;codecs=vp9",
+  "video/webm"
+];
 
 const fileInput = document.getElementById("file");
 const message = document.getElementById("message");
+const downloadLink = document.getElementById("download");
 const canvas = document.getElementById("output");
 const ctx = canvas.getContext("2d");
 
@@ -54,6 +62,7 @@ const CELL_W = ctx.measureText("A").width;
 
 let rows = 0;
 let frameId = null;
+let recorder = null;
 
 video.addEventListener("loadedmetadata", () => {
   rows = Math.max(1, Math.floor(
@@ -61,7 +70,8 @@ video.addEventListener("loadedmetadata", () => {
   ));
   small.width = COLS;
   small.height = rows;
-  canvas.width = Math.round(COLS * CELL_W * SCALE);
+  // Video encoders need even width and height
+  canvas.width = Math.round(COLS * CELL_W * SCALE / 2) * 2;
   canvas.height = rows * CELL_H * SCALE;
 
   ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
@@ -101,17 +111,72 @@ function loop() {
   if (!video.paused && !video.ended) frameId = requestAnimationFrame(loop);
 }
 
+function startRecording() {
+  if (recorder) return;
+  if (!window.MediaRecorder || !canvas.captureStream) {
+    message.textContent = "This browser cannot record the video.";
+    return;
+  }
+
+  const chunks = [];
+  const rec = new MediaRecorder(canvas.captureStream(30), {
+    mimeType: RECORD_TYPES.find(t => MediaRecorder.isTypeSupported(t)),
+    videoBitsPerSecond: 8000000
+  });
+
+  rec.ondataavailable = (e) => {
+    if (e.data.size) chunks.push(e.data);
+  };
+
+  rec.onstop = () => {
+    if (!chunks.length) {
+      message.textContent = "Recording failed. Try Chrome or a shorter video.";
+      return;
+    }
+    const blob = new Blob(chunks, { type: rec.mimeType });
+    const ext = rec.mimeType.includes("mp4") ? "mp4" : "webm";
+    downloadLink.href = URL.createObjectURL(blob);
+    downloadLink.download = `ascii-video.${ext}`;
+    downloadLink.hidden = false;
+    message.textContent = "Your ASCII video is ready.";
+  };
+
+  recorder = rec;
+  rec.start();
+  message.textContent = "Recording... the download link appears when the video ends.";
+}
+
+function stopRecording() {
+  if (recorder && recorder.state !== "inactive") recorder.stop();
+}
+
+function discardRecording() {
+  if (recorder) {
+    recorder.onstop = null;
+    stopRecording();
+    recorder = null;
+  }
+  if (downloadLink.href) URL.revokeObjectURL(downloadLink.href);
+  downloadLink.removeAttribute("href");
+  downloadLink.hidden = true;
+}
+
 video.addEventListener("playing", () => {
   cancelAnimationFrame(frameId);
   loop();
+  startRecording();
 });
 
+video.addEventListener("ended", stopRecording);
+
 video.addEventListener("error", () => {
+  discardRecording();
   message.textContent = "Cannot open video. Choose another file above.";
 });
 
 function play(src) {
   cancelAnimationFrame(frameId);
+  discardRecording();
   message.textContent = "";
   video.src = src;
   video.play().catch(() => {});
@@ -127,6 +192,7 @@ document.addEventListener("keydown", (e) => {
     video.pause();
     cancelAnimationFrame(frameId);
     message.textContent = "Stopped.";
+    stopRecording();
   }
 });
 
