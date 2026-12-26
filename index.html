@@ -27,22 +27,20 @@
 <body>
 <label>upload file: <input type="file" id="file" accept="video/*"></label>
 <div id="message" role="status"></div>
-<a id="download" hidden>Download ASCII video</a>
+<a id="download" download="ascii-video.mp4" hidden>Download ASCII video</a>
 <canvas id="output" width="0" height="0"></canvas>
 
+<script src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js"></script>
 <script>
 const VIDEO_PATH = "eye.mp4";
 const COLS = 110;
 const ASCII_CHARS = " .:-=+*#%@";
 const FONT = 'bold 9px "Courier New", Courier, monospace';
 const CELL_H = 10;
-const SCALE = 2; 
-const RECORD_TYPES = [
-  "video/mp4;codecs=avc1.640033",
-  "video/mp4",
-  "video/webm;codecs=vp9",
-  "video/webm"
-];
+const SCALE = 2;
+const MAX_SIDE = 1920;
+const FPS = 30;
+const CODECS = ["avc1.640033", "avc1.4d0033", "avc1.420033"];
 
 const fileInput = document.getElementById("file");
 const message = document.getElementById("message");
@@ -53,32 +51,46 @@ const ctx = canvas.getContext("2d");
 const small = document.createElement("canvas");
 const smallCtx = small.getContext("2d", { willReadFrequently: true });
 
-const video = document.createElement("video");
-video.muted = true;        
-video.playsInline = true;
-
 ctx.font = FONT;
 const CELL_W = ctx.measureText("A").width;
 
+let video = null;
 let rows = 0;
 let frameId = null;
-let recorder = null;
+let jobId = 0;
+let stopped = false;
 
-video.addEventListener("loadedmetadata", () => {
+function waitFor(target, event) {
+  return new Promise((resolve, reject) => {
+    const done = (e) => {
+      target.removeEventListener(event, done);
+      target.removeEventListener("error", done);
+      if (e.type === "error") reject(new Error("Cannot open this video."));
+      else resolve();
+    };
+    target.addEventListener(event, done);
+    target.addEventListener("error", done);
+  });
+}
+
+function setSize() {
   rows = Math.max(1, Math.floor(
     COLS * video.videoHeight / video.videoWidth * CELL_W / CELL_H
   ));
   small.width = COLS;
   small.height = rows;
-  // Video encoders need even width and height
-  canvas.width = Math.round(COLS * CELL_W * SCALE / 2) * 2;
-  canvas.height = rows * CELL_H * SCALE;
 
-  ctx.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+  const w = COLS * CELL_W;
+  const h = rows * CELL_H;
+  const scale = Math.min(SCALE, MAX_SIDE / Math.max(w, h));
+  canvas.width = Math.round(w * scale / 2) * 2;
+  canvas.height = Math.round(h * scale / 2) * 2;
+
+  ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
   ctx.font = FONT;
   ctx.textBaseline = "top";
   smallCtx.imageSmoothingQuality = "high";
-});
+}
 
 function drawFrame() {
   smallCtx.drawImage(video, 0, 0, COLS, rows);
@@ -93,8 +105,6 @@ function drawFrame() {
     for (let x = 0; x < COLS; x++) {
       const i = (y * COLS + x) * 4;
       const r = pixels[i], g = pixels[i + 1], b = pixels[i + 2];
-
-      
       const gray = Math.round(0.299 * r + 0.587 * g + 0.114 * b);
       const char = ASCII_CHARS[Math.floor(gray / 255 * maxIndex)];
 
@@ -108,95 +118,139 @@ function drawFrame() {
 
 function loop() {
   if (video.readyState >= 2) drawFrame();
-  if (!video.paused && !video.ended) frameId = requestAnimationFrame(loop);
+  if (!video.paused) frameId = requestAnimationFrame(loop);
 }
 
-function startRecording() {
-  if (recorder) return;
-  if (!window.MediaRecorder || !canvas.captureStream) {
-    message.textContent = "This browser cannot record the video.";
+// Builds the MP4 one frame at a time, so no frame is skipped
+async function makeDownload(job) {
+  if (!window.VideoEncoder || !window.Mp4Muxer) {
+    message.textContent = "Download needs an up-to-date browser, https and internet.";
+    return;
+  }
+  if (!Number.isFinite(video.duration)) {
+    message.textContent = "This video has no length information. Try an MP4 file.";
     return;
   }
 
-  const chunks = [];
-  const rec = new MediaRecorder(canvas.captureStream(30), {
-    mimeType: RECORD_TYPES.find(t => MediaRecorder.isTypeSupported(t)),
-    videoBitsPerSecond: 8000000
-  });
-
-  rec.ondataavailable = (e) => {
-    if (e.data.size) chunks.push(e.data);
-  };
-
-  rec.onstop = () => {
-    if (!chunks.length) {
-      message.textContent = "Recording failed. Try Chrome or a shorter video.";
-      return;
+  const size = { width: canvas.width, height: canvas.height };
+  let config = null;
+  for (const codec of CODECS) {
+    const test = { codec, ...size, bitrate: 8000000, framerate: FPS };
+    if ((await VideoEncoder.isConfigSupported(test)).supported) {
+      config = test;
+      break;
     }
-    const blob = new Blob(chunks, { type: rec.mimeType });
-    const ext = rec.mimeType.includes("mp4") ? "mp4" : "webm";
-    downloadLink.href = URL.createObjectURL(blob);
-    downloadLink.download = `ascii-video.${ext}`;
-    downloadLink.hidden = false;
-    message.textContent = "Your ASCII video is ready.";
-  };
-
-  recorder = rec;
-  rec.start();
-  message.textContent = "Recording... the download link appears when the video ends.";
-}
-
-function stopRecording() {
-  if (recorder && recorder.state !== "inactive") recorder.stop();
-}
-
-function discardRecording() {
-  if (recorder) {
-    recorder.onstop = null;
-    stopRecording();
-    recorder = null;
   }
+  if (job !== jobId) return;
+  if (!config) {
+    message.textContent = "This device cannot create an MP4.";
+    return;
+  }
+
+  const muxer = new Mp4Muxer.Muxer({
+    target: new Mp4Muxer.ArrayBufferTarget(),
+    video: { codec: "avc", ...size },
+    fastStart: "in-memory"
+  });
+  let failure = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (e) => { failure = e; }
+  });
+  encoder.configure(config);
+
+  const total = Math.max(1, Math.floor(video.duration * FPS));
+  let count = 0;
+
+  while (count < total && !stopped) {
+    const seeked = waitFor(video, "seeked");
+    video.currentTime = (count + 0.5) / FPS;
+    await seeked;
+    if (job !== jobId || failure) break;
+
+    drawFrame();
+    const frame = new VideoFrame(canvas, {
+      timestamp: Math.round(count * 1e6 / FPS),
+      duration: Math.round(1e6 / FPS)
+    });
+    encoder.encode(frame, { keyFrame: count % (FPS * 2) === 0 });
+    frame.close();
+    count++;
+
+    while (encoder.encodeQueueSize > 5) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    message.textContent = `Making your download: ${Math.round(count / total * 100)}%`;
+  }
+
+  if (failure) throw failure;
+  if (job !== jobId || !count) {
+    encoder.close();
+    return;
+  }
+
+  await encoder.flush();
+  encoder.close();
+  if (job !== jobId) return;
+  muxer.finalize();
+
+  const blob = new Blob([muxer.target.buffer], { type: "video/mp4" });
+  downloadLink.href = URL.createObjectURL(blob);
+  downloadLink.hidden = false;
+  message.textContent = "Your ASCII video is ready.";
+}
+
+async function start(src) {
+  const job = ++jobId;
+  stopped = false;
+  cancelAnimationFrame(frameId);
+  if (video) video.pause();
   if (downloadLink.href) URL.revokeObjectURL(downloadLink.href);
   downloadLink.removeAttribute("href");
   downloadLink.hidden = true;
-}
+  message.textContent = "Loading...";
 
-video.addEventListener("playing", () => {
-  cancelAnimationFrame(frameId);
+  const current = document.createElement("video");
+  current.muted = true;
+  current.playsInline = true;
+  current.preload = "auto";
+  video = current;
+
+  try {
+    const loaded = waitFor(current, "loadedmetadata");
+    current.src = src;
+    await loaded;
+    // iPhones only decode frames after the video has been started once
+    await current.play().catch(() => {});
+    current.pause();
+    if (job !== jobId) return;
+    setSize();
+    await makeDownload(job);
+  } catch (error) {
+    if (job === jobId) message.textContent = `Error: ${error.message}`;
+  }
+
+  // Play the preview after the download is made
+  if (job !== jobId || stopped || !current.videoWidth) return;
+  current.loop = true;
+  current.currentTime = 0;
+  current.play().catch(() => {});
   loop();
-  startRecording();
-});
-
-video.addEventListener("ended", stopRecording);
-
-video.addEventListener("error", () => {
-  discardRecording();
-  message.textContent = "Cannot open video. Choose another file above.";
-});
-
-function play(src) {
-  cancelAnimationFrame(frameId);
-  discardRecording();
-  message.textContent = "";
-  video.src = src;
-  video.play().catch(() => {});
 }
 
 fileInput.addEventListener("change", () => {
   const file = fileInput.files[0];
-  if (file) play(URL.createObjectURL(file));
+  if (file) start(URL.createObjectURL(file));
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") {
+  if (e.key === "Escape" && video) {
+    stopped = true;
     video.pause();
-    cancelAnimationFrame(frameId);
-    message.textContent = "Stopped.";
-    stopRecording();
   }
 });
 
-if (location.protocol.startsWith("http")) play(VIDEO_PATH);
+if (location.protocol.startsWith("http")) start(VIDEO_PATH);
 </script>
 </body>
 </html>
